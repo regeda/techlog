@@ -2,7 +2,6 @@ package api_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -76,7 +75,7 @@ func errorOf(t *testing.T, rec *httptest.ResponseRecorder) (code string, paths [
 
 func record(t *testing.T, svc *service.Service, doc map[string]any) string {
 	t.Helper()
-	ev, err := svc.Record(context.Background(), doc, service.MethodHuman)
+	ev, err := svc.Record(t.Context(), doc, service.MethodHuman)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,7 +199,7 @@ func TestWritesNeedJSONContentType(t *testing.T) {
 			t.Errorf("links with Content-Type %q: status %d, want 415", ct, code)
 		}
 	}
-	if got, err := svc.Search(context.Background(), service.SearchParams{}); err != nil || len(got) != 0 {
+	if got, err := svc.Search(t.Context(), service.SearchParams{}); err != nil || len(got) != 0 {
 		t.Fatalf("refused writes stored %d events (err %v)", len(got), err)
 	}
 	if code := send("/api/v1/events", "application/json; charset=utf-8"); code != http.StatusCreated {

@@ -1,7 +1,6 @@
 package ui_test
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -29,7 +28,7 @@ func get(h http.Handler, target string) *httptest.ResponseRecorder {
 
 func record(t *testing.T, svc *service.Service, doc map[string]any) string {
 	t.Helper()
-	ev, err := svc.Record(context.Background(), doc, service.MethodHuman)
+	ev, err := svc.Record(t.Context(), doc, service.MethodHuman)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +150,7 @@ func TestStoryPage(t *testing.T) {
 	c := record(t, svc, at(testutil.Doc("alpha", "incident.opened", "story end", testutil.Link("caused_by", b, "hypothesis")), "2026-03-10T11:00:00Z"))
 	record(t, svc, at(testutil.Doc("alpha", "problem.reported", "unrelated"), "2026-03-10T12:00:00Z"))
 	// Close a cycle: a relates_to c.
-	if _, err := svc.Link(context.Background(), service.LinkInput{Source: a, Target: c, Rel: "relates_to"}); err != nil {
+	if _, err := svc.Link(t.Context(), service.LinkInput{Source: a, Target: c, Rel: "relates_to"}); err != nil {
 		t.Fatal(err)
 	}
 

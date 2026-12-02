@@ -77,7 +77,7 @@ func recordOverMCP(ctx context.Context, t *testing.T, cs *mcp.ClientSession, doc
 // TestSmoke records an event over MCP, then reads it back over the HTTP API
 // and in the UI, all against one server on one port.
 func TestSmoke(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	svc := testutil.NewService(t)
 	docs, err := seed.SpringSpin()
 	if err != nil {

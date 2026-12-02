@@ -69,7 +69,7 @@ func (s *Service) expand(ctx context.Context, cur string, seen map[string]event.
 	if err != nil {
 		return nil, err
 	}
-	var added []string
+	added := make([]string, 0, len(links))
 	for _, l := range links {
 		edges[l] = struct{}{}
 		other := l.Target

@@ -53,7 +53,9 @@ func ParseTime(raw string, endOfDay bool) (time.Time, error) {
 func SearchParamsFromQuery(v url.Values) (SearchParams, error) {
 	p := SearchParams{Query: strings.TrimSpace(v.Get("q")), System: v.Get("system")}
 	for _, raw := range v["type"] {
-		for _, t := range strings.Split(raw, ",") {
+		parts := strings.Split(raw, ",")
+		p.Types = slices.Grow(p.Types, len(parts))
+		for _, t := range parts {
 			if t = strings.TrimSpace(t); t != "" {
 				p.Types = append(p.Types, t)
 			}
