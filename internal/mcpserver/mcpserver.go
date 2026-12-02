@@ -225,6 +225,7 @@ func describe(err error) string {
 	var invalid *service.InvalidError
 	var bad *service.BadRequestError
 	var dup *service.DuplicateError
+	var mem *service.MemoryError
 	switch {
 	case errors.As(err, &dup):
 		return fmt.Sprintf("Already recorded: idempotency_key %q for actor %q is event %s. "+
@@ -239,6 +240,8 @@ func describe(err error) string {
 		return b.String()
 	case errors.As(err, &bad):
 		return bad.Msg
+	case errors.As(err, &mem):
+		return mem.Error()
 	case errors.Is(err, store.ErrNotFound):
 		return err.Error()
 	default:

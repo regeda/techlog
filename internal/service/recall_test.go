@@ -15,6 +15,7 @@ type fakeMemory struct {
 	indexed   []event.Event
 	indexErr  error
 	hits      []memory.Hit
+	recallErr error
 	query     string
 	filter    memory.Filter
 	reindexed []event.Event
@@ -30,7 +31,20 @@ func (f *fakeMemory) Index(_ context.Context, ev event.Event) error {
 
 func (f *fakeMemory) Recall(_ context.Context, query string, flt memory.Filter) ([]memory.Hit, error) {
 	f.query, f.filter = query, flt
+	if f.recallErr != nil {
+		return nil, f.recallErr
+	}
 	return f.hits, nil
+}
+
+func TestRecallWrapsMemoryErrors(t *testing.T) {
+	m := &fakeMemory{recallErr: errors.New("collection holds vectors of size 768, the model gives 1024")}
+	svc, _ := newMemoryService(t, m)
+	_, err := svc.Recall(ctx, "login slow", "", nil, 0)
+	var me *service.MemoryError
+	if !errors.As(err, &me) {
+		t.Fatalf("err = %v, want *MemoryError", err)
+	}
 }
 
 func (f *fakeMemory) Reindex(_ context.Context, events func(yield func(event.Event) bool)) error {

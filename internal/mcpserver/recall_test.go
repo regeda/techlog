@@ -2,7 +2,9 @@ package mcpserver_test
 
 import (
 	"context"
+	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -25,6 +27,28 @@ func (f *fakeRecallMemory) Recall(context.Context, string, memory.Filter) ([]mem
 
 func (f *fakeRecallMemory) Reindex(context.Context, func(yield func(event.Event) bool)) error {
 	return nil
+}
+
+// failingRecallMemory fails every recall, as a stale collection would.
+type failingRecallMemory struct{}
+
+func (failingRecallMemory) Index(context.Context, event.Event) error { return nil }
+
+func (failingRecallMemory) Reindex(context.Context, func(yield func(event.Event) bool)) error {
+	return nil
+}
+
+func (failingRecallMemory) Recall(context.Context, string, memory.Filter) ([]memory.Hit, error) {
+	return nil, errors.New("collection holds vectors of size 768, the model gives 1024: run techlog reindex")
+}
+
+func TestRecallToolShowsMemoryError(t *testing.T) {
+	svc := newServiceWith(t, service.WithMemory(failingRecallMemory{}))
+	cs := connectService(t, svc)
+	res := call(t, cs, "techlog_recall_events", map[string]any{"query": "login slow"})
+	if !res.IsError || !strings.Contains(text(res), "run techlog reindex") {
+		t.Fatalf("result = %q, want the memory error with its reindex hint", text(res))
+	}
 }
 
 // connectService serves svc over an in-memory MCP transport and returns the

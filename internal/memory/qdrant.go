@@ -112,8 +112,11 @@ func (q *qdrantStore) recreate(ctx context.Context, size uint64) error {
 
 // upsert stores the vector under pointID, and waits until it is searchable.
 func (q *qdrantStore) upsert(ctx context.Context, pointID string, vec []float32, payload map[string]any) error {
-	vals := qdrant.NewValueMap(payload)
-	_, err := q.client.Upsert(ctx, &qdrant.UpsertPoints{
+	vals, err := qdrant.TryValueMap(payload)
+	if err != nil {
+		return fmt.Errorf("qdrant payload: %w", err)
+	}
+	_, err = q.client.Upsert(ctx, &qdrant.UpsertPoints{
 		CollectionName: q.collection,
 		Wait:           qdrant.PtrOf(true),
 		Points: []*qdrant.PointStruct{{

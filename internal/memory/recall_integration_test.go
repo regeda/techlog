@@ -248,6 +248,18 @@ func TestReindexTwiceKeepsCount(t *testing.T) {
 	}
 }
 
+func TestRecallBeforeAnyRecordIsEmpty(t *testing.T) {
+	f := newFixture(t)
+	svc := f.service(t, f.memoryFor(t))
+	got, err := svc.Recall(ctx, "login is slow", "", nil, 5)
+	if err != nil {
+		t.Fatalf("recall on a new collection: %v", err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("recalled %v from an empty collection", got)
+	}
+}
+
 func TestStaleVectorIsDropped(t *testing.T) {
 	f := newFixture(t)
 	m := f.memoryFor(t)

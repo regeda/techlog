@@ -21,8 +21,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// memoryWait is how long serve retries Ollama and Qdrant at startup.
-const memoryWait = 30 * time.Second
+// memoryPingTimeout bounds the one check serve makes at startup. Serve listens
+// after it, so a silent Ollama must not hold the server.
+const memoryPingTimeout = 2 * time.Second
 
 // memoryFlags configure search by meaning. Both serve and reindex take them.
 type memoryFlags struct{ qdrant, collection, ollama, model string }
@@ -54,26 +55,16 @@ func serviceOptions(skew time.Duration, mem *memory.Memory) []service.Option {
 	return opts
 }
 
-// reportMemory logs whether Ollama and Qdrant answer, retrying for memoryWait.
+// reportMemory checks once whether Ollama and Qdrant answer and logs the result.
 // Failure is logged, not fatal: records still succeed without the memory.
 func reportMemory(ctx context.Context, mem *memory.Memory, log *slog.Logger) {
-	deadline := time.Now().Add(memoryWait)
-	for {
-		err := mem.Ping(ctx)
-		if err == nil {
-			log.Info("search by meaning on")
-			return
-		}
-		if time.Now().After(deadline) {
-			log.Warn("search by meaning unreachable; run techlog reindex once it is back", "error", err)
-			return
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(time.Second):
-		}
+	pctx, cancel := context.WithTimeout(ctx, memoryPingTimeout)
+	defer cancel()
+	if err := mem.Ping(pctx); err != nil {
+		log.Warn("search by meaning unreachable; run techlog reindex once it is back", "error", err)
+		return
 	}
+	log.Info("search by meaning on")
 }
 
 func serveCmd(out io.Writer) *cobra.Command {

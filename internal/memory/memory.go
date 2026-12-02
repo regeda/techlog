@@ -97,13 +97,18 @@ func (m *Memory) Index(ctx context.Context, ev event.Event) error {
 }
 
 // Recall returns the events nearest to query, best first. It always returns the
-// nearest events, even unrelated ones.
+// nearest events, even unrelated ones. The collection is created if missing, so
+// a recall before any record is empty rather than an error; a collection of
+// another vector size is an error that names techlog reindex.
 func (m *Memory) Recall(ctx context.Context, query string, f Filter) ([]Hit, error) {
 	if strings.TrimSpace(query) == "" {
 		return nil, errors.New("query is required")
 	}
 	vec, err := m.ollama.Embed(ctx, prefixQuery, query)
 	if err != nil {
+		return nil, err
+	}
+	if err := m.ensure(ctx, uint64(len(vec))); err != nil {
 		return nil, err
 	}
 	return m.qdrant.search(ctx, vec, f.System, f.Types, uint64(ClampLimit(f.Limit)))

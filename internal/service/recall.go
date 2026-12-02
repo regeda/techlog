@@ -19,6 +19,14 @@ type Recalled struct {
 	Score float32 `json:"score"`
 }
 
+// MemoryError is a search-by-meaning failure, such as an unreachable Ollama or
+// a collection of another vector size. Its message is safe to show to a caller.
+type MemoryError struct{ Err error }
+
+func (e *MemoryError) Error() string { return "search by meaning failed: " + e.Err.Error() }
+
+func (e *MemoryError) Unwrap() error { return e.Err }
+
 // Recall returns the events nearest to query, best first, with their scores.
 // Hits whose event is no longer in the store are dropped. system and types
 // narrow the search; limit defaults to 5 and is capped at 100.
@@ -31,7 +39,7 @@ func (s *Service) Recall(ctx context.Context, query, system string, types []stri
 	}
 	hits, err := s.memory.Recall(ctx, query, memory.Filter{System: system, Types: types, Limit: memory.ClampLimit(limit)})
 	if err != nil {
-		return nil, err
+		return nil, &MemoryError{Err: err}
 	}
 	out := make([]Recalled, 0, len(hits))
 	for _, h := range hits {
