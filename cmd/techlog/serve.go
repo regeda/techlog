@@ -15,35 +15,102 @@ import (
 
 	"github.com/regeda/techlog/internal/api"
 	"github.com/regeda/techlog/internal/mcpserver"
+	"github.com/regeda/techlog/internal/memory"
 	"github.com/regeda/techlog/internal/service"
 	"github.com/regeda/techlog/internal/ui"
 	"github.com/spf13/cobra"
 )
+
+// memoryWait is how long serve retries Ollama and Qdrant at startup.
+const memoryWait = 30 * time.Second
+
+// memoryFlags configure search by meaning. Both serve and reindex take them.
+type memoryFlags struct{ qdrant, collection, ollama, model string }
+
+func addMemoryFlags(cmd *cobra.Command) *memoryFlags {
+	f := &memoryFlags{}
+	cmd.Flags().StringVar(&f.qdrant, "qdrant", "", "Qdrant gRPC address, for example localhost:6334; empty turns search by meaning off")
+	cmd.Flags().StringVar(&f.collection, "qdrant-collection", "techlog_events", "Qdrant collection for the event vectors")
+	cmd.Flags().StringVar(&f.ollama, "ollama", "http://localhost:11434", "Ollama address, for embeddings")
+	cmd.Flags().StringVar(&f.model, "embed-model", "nomic-embed-text", "Ollama embedding model")
+	return f
+}
+
+// open returns the memory, or nil when --qdrant is empty.
+func (f *memoryFlags) open() (*memory.Memory, error) {
+	if f.qdrant == "" {
+		return nil, nil
+	}
+	return memory.New(memory.Config{QdrantAddr: f.qdrant, Collection: f.collection, OllamaURL: f.ollama, EmbedModel: f.model})
+}
+
+// serviceOptions builds the service for serve and reindex. mem is nil when
+// search by meaning is off.
+func serviceOptions(skew time.Duration, mem *memory.Memory) []service.Option {
+	opts := []service.Option{service.WithClockSkew(skew)}
+	if mem != nil {
+		opts = append(opts, service.WithMemory(mem))
+	}
+	return opts
+}
+
+// reportMemory logs whether Ollama and Qdrant answer, retrying for memoryWait.
+// Failure is logged, not fatal: records still succeed without the memory.
+func reportMemory(ctx context.Context, mem *memory.Memory, log *slog.Logger) {
+	deadline := time.Now().Add(memoryWait)
+	for {
+		err := mem.Ping(ctx)
+		if err == nil {
+			log.Info("search by meaning on")
+			return
+		}
+		if time.Now().After(deadline) {
+			log.Warn("search by meaning unreachable; run techlog reindex once it is back", "error", err)
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Second):
+		}
+	}
+}
 
 func serveCmd(out io.Writer) *cobra.Command {
 	cmd := &cobra.Command{Use: "serve", Args: cobra.NoArgs, Short: "start the web UI, HTTP API and MCP on one port"}
 	addr := cmd.Flags().String("addr", "localhost:8080", "listen address; use :8080 to listen on all interfaces")
 	skew := cmd.Flags().Duration("clock-skew", service.DefaultClockSkew, "how far ahead of the server clock an event time may be")
 	sf := addStoreFlags(cmd)
+	mf := addMemoryFlags(cmd)
 	cmd.RunE = func(cmd *cobra.Command, _ []string) (err error) {
-		return serve(cmd.Context(), out, sf, *addr, *skew)
+		return serve(cmd.Context(), out, sf, mf, *addr, *skew)
 	}
 	return cmd
 }
 
-func serve(ctx context.Context, out io.Writer, sf *storeFlags, addr string, skew time.Duration) (err error) {
+func serve(ctx context.Context, out io.Writer, sf *storeFlags, mf *memoryFlags, addr string, skew time.Duration) (err error) {
 	st, err := sf.open()
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, st.Close()) }()
-	svc, err := service.New(st, service.WithClockSkew(skew))
+	mem, err := mf.open()
+	if err != nil {
+		return err
+	}
+	if mem != nil {
+		defer func() { err = errors.Join(err, mem.Close()) }()
+	}
+	svc, err := service.New(st, serviceOptions(skew, mem)...)
 	if err != nil {
 		return err
 	}
 
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	slog.SetDefault(log)
+	if mem != nil {
+		reportMemory(ctx, mem, log)
+	}
 
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {

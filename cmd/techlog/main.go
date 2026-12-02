@@ -14,11 +14,13 @@ import (
 )
 
 const usage = `Usage:
-  techlog serve [--addr localhost:8080] [--db share/techlog.db] [--store sqlite]
-  techlog seed  [--db share/techlog.db] [--store sqlite]
+  techlog serve   [--addr localhost:8080] [--db share/techlog.db] [--store sqlite] [--qdrant localhost:6334]
+  techlog seed    [--db share/techlog.db] [--store sqlite]
+  techlog reindex [--db share/techlog.db] [--store sqlite] --qdrant localhost:6334
 
-  serve  start the web UI (/), the HTTP API (/api/v1) and MCP (/mcp) on one port
-  seed   load the Spring Spin example story (safe to run more than once)
+  serve    start the web UI (/), the HTTP API (/api/v1) and MCP (/mcp) on one port
+  seed     load the Spring Spin example story (safe to run more than once)
+  reindex  rebuild search by meaning from every event (needs --qdrant)
 `
 
 func main() {
@@ -46,7 +48,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	root.SetHelpFunc(func(*cobra.Command, []string) { _, helpErr = fmt.Fprint(out, usage) })
 	root.SetOut(out)
 	root.SetArgs(args)
-	root.AddCommand(serveCmd(out), seedCmd(out))
+	root.AddCommand(serveCmd(out), seedCmd(out), reindexCmd(out))
 	return errors.Join(root.ExecuteContext(ctx), helpErr)
 }
 

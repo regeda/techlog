@@ -68,7 +68,8 @@ func New(cfg Config) (*Memory, error) {
 	return &Memory{ollama: NewOllamaClient(cfg.OllamaURL, cfg.EmbedModel), qdrant: q}, nil
 }
 
-func (m *Memory) close() error { return m.qdrant.close() }
+// Close releases the Qdrant connection.
+func (m *Memory) Close() error { return m.qdrant.close() }
 
 // Ping reports whether Ollama and Qdrant answer.
 func (m *Memory) Ping(ctx context.Context) error {

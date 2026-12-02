@@ -24,7 +24,7 @@ func newTestMemory(t *testing.T) (*Memory, *atomic.Int32) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = m.close() })
+	t.Cleanup(func() { _ = m.Close() })
 	return m, &calls
 }
 
