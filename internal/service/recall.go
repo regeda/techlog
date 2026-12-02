@@ -1,0 +1,84 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	"github.com/regeda/techlog/internal/event"
+	"github.com/regeda/techlog/internal/memory"
+	"github.com/regeda/techlog/internal/store"
+)
+
+// reindexPage is how many events Reindex reads from the store at a time.
+const reindexPage = 100
+
+// Recalled is an event found by meaning, with its similarity to the query.
+type Recalled struct {
+	event.Event
+	Score float32 `json:"score"`
+}
+
+// Recall returns the events nearest to query, best first, with their scores.
+// Hits whose event is no longer in the store are dropped. system and types
+// narrow the search; limit defaults to 5 and is capped at 100.
+func (s *Service) Recall(ctx context.Context, query, system string, types []string, limit int) ([]Recalled, error) {
+	if strings.TrimSpace(query) == "" {
+		return nil, &BadRequestError{Msg: "query is required"}
+	}
+	if s.memory == nil {
+		return nil, &BadRequestError{Msg: "search by meaning is not configured"}
+	}
+	hits, err := s.memory.Recall(ctx, query, memory.Filter{System: system, Types: types, Limit: memory.ClampLimit(limit)})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Recalled, 0, len(hits))
+	for _, h := range hits {
+		ev, err := s.store.Get(ctx, h.EventID)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, Recalled{Event: ev, Score: h.Score})
+	}
+	return out, nil
+}
+
+// Reindex rebuilds the memory from every event in the store and returns how
+// many events it indexed.
+func (s *Service) Reindex(ctx context.Context) (int, error) {
+	if s.memory == nil {
+		return 0, &BadRequestError{Msg: "search by meaning is not configured"}
+	}
+	var count int
+	var readErr error
+	events := func(yield func(event.Event) bool) {
+		for offset := 0; ; {
+			page, err := s.store.Search(ctx, store.Filter{Limit: reindexPage, Offset: offset, Ascending: true})
+			if err != nil {
+				readErr = err
+				return
+			}
+			for _, ev := range page {
+				count++
+				if !yield(ev) {
+					return
+				}
+			}
+			if len(page) < reindexPage {
+				return
+			}
+			offset += len(page)
+		}
+	}
+	if err := s.memory.Reindex(ctx, events); err != nil {
+		return 0, err
+	}
+	if readErr != nil {
+		return 0, readErr
+	}
+	return count, nil
+}

@@ -10,9 +10,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"time"
 
 	"github.com/regeda/techlog/internal/event"
+	"github.com/regeda/techlog/internal/memory"
 	"github.com/regeda/techlog/internal/store"
 )
 
@@ -33,9 +35,27 @@ type Service struct {
 	validator *event.Validator
 	now       func() time.Time
 	skew      time.Duration
+	memory    Memory // nil when search by meaning is off
+}
+
+// memoryTimeout bounds the embedding and upsert that follow a record.
+const memoryTimeout = 5 * time.Second
+
+// Memory finds events by meaning. The memory package implements it.
+type Memory interface {
+	Index(ctx context.Context, ev event.Event) error
+	Recall(ctx context.Context, query string, f memory.Filter) ([]memory.Hit, error)
+	Reindex(ctx context.Context, events func(yield func(event.Event) bool)) error
 }
 
 type Option func(*Service)
+
+// WithMemory turns on search by meaning. Recording indexes each new event after
+// it is stored; a failure there is logged, never returned.
+func WithMemory(m Memory) Option { return func(s *Service) { s.memory = m } }
+
+// HasMemory reports whether search by meaning is on.
+func (s *Service) HasMemory() bool { return s.memory != nil }
 
 // WithClock replaces time.Now, for tests.
 func WithClock(now func() time.Time) Option { return func(s *Service) { s.now = now } }
@@ -100,7 +120,25 @@ func (s *Service) Record(ctx context.Context, doc map[string]any, method string)
 	if err != nil {
 		return event.Event{}, err
 	}
-	return s.store.Get(ctx, ev.ID)
+	stored, err := s.store.Get(ctx, ev.ID)
+	if err != nil {
+		return event.Event{}, err
+	}
+	s.indexMemory(ctx, stored)
+	return stored, nil
+}
+
+// indexMemory adds ev to the memory when it is on. The record has already
+// succeeded, so a failure is only logged.
+func (s *Service) indexMemory(ctx context.Context, ev event.Event) {
+	if s.memory == nil {
+		return
+	}
+	ictx, cancel := context.WithTimeout(ctx, memoryTimeout)
+	defer cancel()
+	if err := s.memory.Index(ictx, ev); err != nil {
+		slog.Warn("memory index", "event", ev.ID, "error", err)
+	}
 }
 
 // applyDefaults fills what the caller may omit. It never invents a basis for a
