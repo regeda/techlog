@@ -32,7 +32,9 @@ func newQdrantStore(addr, collection string) (*qdrantStore, error) {
 	if err != nil {
 		return nil, fmt.Errorf("qdrant address %q: bad port: %w", addr, err)
 	}
-	c, err := qdrant.NewClient(&qdrant.Config{Host: host, Port: port})
+	// The compatibility check dials the server at construction; skip it so New
+	// makes no network call. A wrong server version fails on first use instead.
+	c, err := qdrant.NewClient(&qdrant.Config{Host: host, Port: port, SkipCompatibilityCheck: true})
 	if err != nil {
 		return nil, fmt.Errorf("qdrant connect: %w", err)
 	}
