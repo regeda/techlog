@@ -74,3 +74,18 @@ func TestRecallLimitClamped(t *testing.T) {
 		}
 	}
 }
+
+// Point ids are stored in Qdrant, so they must not change. These values are
+// RFC 4122 version 5 UUIDs of the namespace and each event id.
+func TestPointIDMatchesRFC4122Version5(t *testing.T) {
+	cases := map[string]string{
+		"evt_1":            "cae8bdcb-9abf-5245-b1ed-b42e8d6d6740",
+		"evt_2":            "07ce13c6-b7e9-5525-b916-1991235af0a2",
+		"evt_MX65ZJ80S8A9": "34445e4d-098b-537d-bb4d-e574d9018a94",
+	}
+	for id, want := range cases {
+		if got := PointID(id); got != want {
+			t.Errorf("PointID(%q) = %s, want %s", id, got, want)
+		}
+	}
+}
