@@ -1,7 +1,6 @@
 package seed_test
 
 import (
-	"context"
 	"testing"
 
 	"github.com/regeda/techlog/internal/seed"
@@ -41,11 +40,11 @@ func TestSpringSpin(t *testing.T) {
 
 	// The whole story must be valid against the schema and importable.
 	svc := testutil.NewService(t)
-	inserted, skipped, err := svc.Import(context.Background(), docs)
+	inserted, skipped, err := svc.Import(t.Context(), docs)
 	if err != nil || inserted != 25 || skipped != 0 {
 		t.Fatalf("import = %d, %d, %v", inserted, skipped, err)
 	}
-	inserted, skipped, err = svc.Import(context.Background(), docs)
+	inserted, skipped, err = svc.Import(t.Context(), docs)
 	if err != nil || inserted != 0 || skipped != 25 {
 		t.Fatalf("second import = %d, %d, %v", inserted, skipped, err)
 	}

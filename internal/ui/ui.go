@@ -251,7 +251,7 @@ func (s *server) story(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	out := map[string][]event.Link{}
+	out := make(map[string][]event.Link, len(st.Edges))
 	for _, l := range st.Edges {
 		out[l.Source] = append(out[l.Source], l)
 	}

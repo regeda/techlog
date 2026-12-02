@@ -3,13 +3,14 @@ package main
 
 import (
 	"context"
-	"flag"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 
 	"github.com/regeda/techlog/internal/store"
 	"github.com/regeda/techlog/internal/store/sqlite"
+	"github.com/spf13/cobra"
 )
 
 const usage = `Usage:
@@ -31,26 +32,31 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	if len(args) == 0 {
 		return fmt.Errorf("missing command\n\n%s", usage)
 	}
-	switch args[0] {
-	case "serve":
-		return runServe(ctx, args[1:], out)
-	case "seed":
-		return runSeed(ctx, args[1:], out)
-	case "help", "-h", "--help":
-		_, err := fmt.Fprint(out, usage)
-		return err
-	default:
-		return fmt.Errorf("unknown command %q\n\n%s", args[0], usage)
+	root := &cobra.Command{
+		Use:           "techlog",
+		Args:          cobra.ArbitraryArgs,
+		SilenceErrors: true, // main prints the error once
+		SilenceUsage:  true,
+		RunE: func(_ *cobra.Command, args []string) error {
+			return fmt.Errorf("unknown command %q\n\n%s", args[0], usage)
+		},
 	}
+	// One usage text for every help request, as the commands are documented in it.
+	var helpErr error
+	root.SetHelpFunc(func(*cobra.Command, []string) { _, helpErr = fmt.Fprint(out, usage) })
+	root.SetOut(out)
+	root.SetArgs(args)
+	root.AddCommand(serveCmd(out), seedCmd(out))
+	return errors.Join(root.ExecuteContext(ctx), helpErr)
 }
 
 // storeFlags are the flags shared by every command that opens the store.
 type storeFlags struct{ db, kind string }
 
-func addStoreFlags(fs *flag.FlagSet) *storeFlags {
+func addStoreFlags(cmd *cobra.Command) *storeFlags {
 	f := &storeFlags{}
-	fs.StringVar(&f.db, "db", "share/techlog.db", "database path (sqlite)")
-	fs.StringVar(&f.kind, "store", "sqlite", "storage backend: sqlite")
+	cmd.Flags().StringVar(&f.db, "db", "share/techlog.db", "database path (sqlite)")
+	cmd.Flags().StringVar(&f.kind, "store", "sqlite", "storage backend: sqlite")
 	return f
 }
 

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -292,6 +293,7 @@ func filterClauses(f store.Filter) (where []string, args []any) {
 	}
 	if len(f.Types) > 0 {
 		where = append(where, "e.type IN ("+strings.TrimSuffix(strings.Repeat("?,", len(f.Types)), ",")+")")
+		args = slices.Grow(args, len(f.Types))
 		for _, t := range f.Types {
 			args = append(args, t)
 		}

@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"log/slog"
@@ -18,23 +17,27 @@ import (
 	"github.com/regeda/techlog/internal/mcpserver"
 	"github.com/regeda/techlog/internal/service"
 	"github.com/regeda/techlog/internal/ui"
+	"github.com/spf13/cobra"
 )
 
-func runServe(ctx context.Context, args []string, out io.Writer) (err error) {
-	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
-	addr := fs.String("addr", "localhost:8080", "listen address; use :8080 to listen on all interfaces")
-	skew := fs.Duration("clock-skew", service.DefaultClockSkew, "how far ahead of the server clock an event time may be")
-	sf := addStoreFlags(fs)
-	if err := fs.Parse(args); err != nil {
-		return err
+func serveCmd(out io.Writer) *cobra.Command {
+	cmd := &cobra.Command{Use: "serve", Args: cobra.NoArgs, Short: "start the web UI, HTTP API and MCP on one port"}
+	addr := cmd.Flags().String("addr", "localhost:8080", "listen address; use :8080 to listen on all interfaces")
+	skew := cmd.Flags().Duration("clock-skew", service.DefaultClockSkew, "how far ahead of the server clock an event time may be")
+	sf := addStoreFlags(cmd)
+	cmd.RunE = func(cmd *cobra.Command, _ []string) (err error) {
+		return serve(cmd.Context(), out, sf, *addr, *skew)
 	}
+	return cmd
+}
 
+func serve(ctx context.Context, out io.Writer, sf *storeFlags, addr string, skew time.Duration) (err error) {
 	st, err := sf.open()
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, st.Close()) }()
-	svc, err := service.New(st, service.WithClockSkew(*skew))
+	svc, err := service.New(st, service.WithClockSkew(skew))
 	if err != nil {
 		return err
 	}
@@ -42,7 +45,7 @@ func runServe(ctx context.Context, args []string, out io.Writer) (err error) {
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	slog.SetDefault(log)
 
-	ln, err := net.Listen("tcp", *addr)
+	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
 	}
