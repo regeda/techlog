@@ -2,13 +2,12 @@ package memory
 
 import (
 	"context"
-	"crypto/sha1" //nolint:gosec // RFC 9562 version 5 mandates SHA-1; not used for security
 	"errors"
 	"fmt"
 	"strings"
 	"sync"
-	"uuid"
 
+	"github.com/google/uuid"
 	"github.com/regeda/techlog/internal/event"
 )
 
@@ -171,17 +170,6 @@ func ClampLimit(n int) int {
 }
 
 // PointID returns the Qdrant point id for an event: a UUID version 5 of its id.
-//
-// The standard uuid package has no version 5 constructor, so this builds one as
-// RFC 9562 defines it: SHA-1 over the namespace and the name, then the version
-// and variant bits. SHA-1 is required by the format, not used for security.
 func PointID(eventID string) string {
-	h := sha1.New() //nolint:gosec // RFC 9562 version 5 mandates SHA-1; not used for security
-	h.Write(pointNamespace[:])
-	h.Write([]byte(eventID))
-	var id uuid.UUID
-	copy(id[:], h.Sum(nil))
-	id[6] = id[6]&0x0f | 0x50 // version 5
-	id[8] = id[8]&0x3f | 0x80 // RFC 4122 variant
-	return id.String()
+	return uuid.NewSHA1(pointNamespace, []byte(eventID)).String()
 }
