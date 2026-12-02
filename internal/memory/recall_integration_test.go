@@ -17,7 +17,7 @@ import (
 
 // These run the whole path: a record in SQLite, its vector in Qdrant, and recall
 // through the service. They need Qdrant and Ollama (make memory-up and
-// make memory-pull-model); an unreachable server fails the test, it does not skip.
+// make memory-pull); an unreachable server fails the test, it does not skip.
 
 var ctx = context.Background()
 

@@ -23,7 +23,7 @@ jobs:
       - name: Start Qdrant and Ollama
         run: docker compose up -d --wait qdrant ollama
       - name: Pull the embedding model
-        run: make memory-pull-model
+        run: make memory-pull
       - name: Test
         run: make test-integration
       - name: Check install.sh

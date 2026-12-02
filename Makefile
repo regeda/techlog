@@ -12,7 +12,7 @@ GOLANGCI_LINT ?= $(BIN_DIR)/golangci-lint
 
 .DEFAULT_GOAL := help
 
-.PHONY: help deploy-website build run seed flush reset plugin plugin-remove test test-integration memory-up memory-down memory-pull-model lint fmt check tools clean
+.PHONY: help deploy-website build run seed flush reset plugin plugin-remove test test-integration memory-up memory-down memory-pull lint fmt check tools clean
 
 $(BIN_DIR):
 	mkdir -p $(BIN_DIR)
@@ -57,7 +57,7 @@ plugin-remove: ## uninstall the techlog plugin and drop its marketplace (SCOPE=u
 test: ## run all tests
 	go test ./...
 
-test-integration: ## run tests against real Qdrant and Ollama (run memory-up and memory-pull-model first)
+test-integration: ## run tests against real Qdrant and Ollama (run memory-up and memory-pull first)
 	go test -tags integration -count=1 ./...
 
 memory-up: ## start Qdrant and Ollama for search by meaning
@@ -66,7 +66,7 @@ memory-up: ## start Qdrant and Ollama for search by meaning
 memory-down: ## stop Qdrant and Ollama (keeps their volumes)
 	docker compose down
 
-memory-pull-model: ## pull the embedding model into Ollama
+memory-pull: ## pull the embedding model into Ollama
 	docker compose exec ollama ollama pull nomic-embed-text
 
 lint: $(GOLANGCI_LINT) ## run golangci-lint
