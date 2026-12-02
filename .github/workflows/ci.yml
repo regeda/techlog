@@ -15,27 +15,15 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    # The integration tests need Qdrant and Ollama (see docker-compose.yml).
-    services:
-      qdrant:
-        image: qdrant/qdrant
-        ports:
-          - 6333:6333
-          - 6334:6334
-      ollama:
-        image: ollama/ollama
-        ports:
-          - 11434:11434
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - name: Wait for Qdrant and pull the embedding model
-        run: |
-          for _ in $(seq 1 60); do curl -sf http://localhost:6333/readyz && break; sleep 2; done
-          for _ in $(seq 1 60); do curl -sf http://localhost:11434/api/version && break; sleep 2; done
-          curl -sf -X POST http://localhost:11434/api/pull -d '{"model":"nomic-embed-text","stream":false}'
+      - name: Start Qdrant and Ollama
+        run: docker compose up -d --wait qdrant ollama
+      - name: Pull the embedding model
+        run: make memory-pull-model
       - name: Test
         run: make test-integration
       - name: Check install.sh
