@@ -34,8 +34,8 @@ type Service struct {
 	entropy   io.Reader
 	validator *event.Validator
 	now       func() time.Time
-	skew      time.Duration
 	memory    Memory // nil when search by meaning is off
+	skew      time.Duration
 }
 
 // memoryTimeout bounds the embedding and upsert that follow a record.
@@ -102,22 +102,7 @@ func (s *Service) Record(ctx context.Context, doc map[string]any, method string)
 	if err != nil {
 		return event.Event{}, err
 	}
-	for attempt := 0; ; attempt++ {
-		err = s.store.Insert(ctx, ev)
-		if !errors.Is(err, store.ErrConflict) || attempt == maxIDAttempts-1 {
-			break
-		}
-		newID, idErr := event.NewID(s.now(), s.entropy)
-		if idErr != nil {
-			return event.Event{}, idErr
-		}
-		ev.ID = newID
-	}
-	var dup *store.DuplicateError
-	if errors.As(err, &dup) {
-		return event.Event{}, &DuplicateError{Key: ev.IdempotencyKey, ActorID: ev.Actor.ID, ExistingID: dup.ExistingID}
-	}
-	if err != nil {
+	if err := s.insert(ctx, &ev); err != nil {
 		return event.Event{}, err
 	}
 	stored, err := s.store.Get(ctx, ev.ID)
@@ -139,6 +124,28 @@ func (s *Service) indexMemory(ctx context.Context, ev event.Event) {
 	if err := s.memory.Index(ictx, ev); err != nil {
 		slog.Warn("memory index", "event", ev.ID, "error", err)
 	}
+}
+
+// insert stores ev. When the id is taken it picks a fresh one, and a repeated
+// idempotency key becomes a *DuplicateError.
+func (s *Service) insert(ctx context.Context, ev *event.Event) error {
+	var err error
+	for attempt := 0; ; attempt++ {
+		err = s.store.Insert(ctx, *ev)
+		if !errors.Is(err, store.ErrConflict) || attempt == maxIDAttempts-1 {
+			break
+		}
+		newID, idErr := event.NewID(s.now(), s.entropy)
+		if idErr != nil {
+			return idErr
+		}
+		ev.ID = newID
+	}
+	var dup *store.DuplicateError
+	if errors.As(err, &dup) {
+		return &DuplicateError{Key: ev.IdempotencyKey, ActorID: ev.Actor.ID, ExistingID: dup.ExistingID}
+	}
+	return err
 }
 
 // applyDefaults fills what the caller may omit. It never invents a basis for a

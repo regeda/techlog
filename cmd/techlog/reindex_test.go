@@ -30,7 +30,11 @@ func TestReportMemoryDoesNotBlock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = mem.Close() })
+	t.Cleanup(func() {
+		if err := mem.Close(); err != nil {
+			t.Errorf("close memory: %v", err)
+		}
+	})
 
 	start := time.Now()
 	reportMemory(context.Background(), mem, slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -67,7 +71,11 @@ func TestServeWithoutQdrantHasNoRecallTool(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = st.Close() })
+	t.Cleanup(func() {
+		if err := st.Close(); err != nil {
+			t.Errorf("close store: %v", err)
+		}
+	})
 	svc, err := service.New(st, serviceOptions(service.DefaultClockSkew, nil)...)
 	if err != nil {
 		t.Fatal(err)

@@ -24,8 +24,12 @@ func newTestStore(t *testing.T) *qdrantStore {
 	}
 	t.Cleanup(func() {
 		ctx := context.Background()
-		_ = q.client.DeleteCollection(ctx, name)
-		_ = q.close()
+		if err := q.client.DeleteCollection(ctx, name); err != nil {
+			t.Errorf("drop %s: %v", name, err)
+		}
+		if err := q.close(); err != nil {
+			t.Errorf("close qdrant: %v", err)
+		}
 	})
 	return q
 }

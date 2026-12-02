@@ -15,9 +15,9 @@ import (
 
 // OllamaClient embeds text with a model served by Ollama's HTTP API.
 type OllamaClient struct {
+	http    *http.Client
 	baseURL string
 	model   string
-	http    *http.Client
 }
 
 // NewOllamaClient returns a client for the Ollama server at baseURL. It makes
@@ -28,7 +28,7 @@ func NewOllamaClient(baseURL, model string) *OllamaClient {
 
 // Embed returns the embedding of prefix+text. The prefix is the task prefix
 // the model expects, for example "search_query: ".
-func (c *OllamaClient) Embed(ctx context.Context, prefix, text string) ([]float32, error) {
+func (c *OllamaClient) Embed(ctx context.Context, prefix, text string) (vec []float32, err error) {
 	body, err := json.Marshal(map[string]string{"model": c.model, "input": prefix + text})
 	if err != nil {
 		return nil, err
@@ -42,7 +42,7 @@ func (c *OllamaClient) Embed(ctx context.Context, prefix, text string) ([]float3
 	if err != nil {
 		return nil, fmt.Errorf("ollama embed: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { err = errors.Join(err, resp.Body.Close()) }()
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("ollama embed: HTTP %d", resp.StatusCode)
 	}
@@ -59,7 +59,7 @@ func (c *OllamaClient) Embed(ctx context.Context, prefix, text string) ([]float3
 }
 
 // Ping reports whether the Ollama server answers.
-func (c *OllamaClient) Ping(ctx context.Context) error {
+func (c *OllamaClient) Ping(ctx context.Context) (err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/api/version", nil)
 	if err != nil {
 		return err
@@ -68,8 +68,10 @@ func (c *OllamaClient) Ping(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("ollama ping: %w", err)
 	}
-	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, resp.Body)
+	defer func() { err = errors.Join(err, resp.Body.Close()) }()
+	if _, err := io.Copy(io.Discard, resp.Body); err != nil {
+		return fmt.Errorf("ollama ping: read reply: %w", err)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("ollama ping: HTTP %d", resp.StatusCode)
 	}

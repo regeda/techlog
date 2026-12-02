@@ -17,6 +17,7 @@ import (
 	"github.com/regeda/techlog/internal/mcpserver"
 	"github.com/regeda/techlog/internal/memory"
 	"github.com/regeda/techlog/internal/service"
+	"github.com/regeda/techlog/internal/store"
 	"github.com/regeda/techlog/internal/ui"
 	"github.com/spf13/cobra"
 )
@@ -45,6 +46,33 @@ func (f *memoryFlags) open() (*memory.Memory, error) {
 	return memory.New(memory.Config{QdrantAddr: f.qdrant, Collection: f.collection, OllamaURL: f.ollama, EmbedModel: f.model})
 }
 
+// backends is the store and the optional memory that serve and reindex use.
+type backends struct {
+	st  store.Store
+	mem *memory.Memory // nil when search by meaning is off
+}
+
+func openBackends(sf *storeFlags, mf *memoryFlags) (backends, error) {
+	st, err := sf.open()
+	if err != nil {
+		return backends{}, err
+	}
+	mem, err := mf.open()
+	if err != nil {
+		return backends{}, errors.Join(err, st.Close())
+	}
+	return backends{st: st, mem: mem}, nil
+}
+
+// close releases the store and, when it is open, the memory.
+func (b backends) close() error {
+	err := b.st.Close()
+	if b.mem != nil {
+		err = errors.Join(err, b.mem.Close())
+	}
+	return err
+}
+
 // serviceOptions builds the service for serve and reindex. mem is nil when
 // search by meaning is off.
 func serviceOptions(skew time.Duration, mem *memory.Memory) []service.Option {
@@ -58,6 +86,9 @@ func serviceOptions(skew time.Duration, mem *memory.Memory) []service.Option {
 // reportMemory checks once whether Ollama and Qdrant answer and logs the result.
 // Failure is logged, not fatal: records still succeed without the memory.
 func reportMemory(ctx context.Context, mem *memory.Memory, log *slog.Logger) {
+	if mem == nil {
+		return
+	}
 	pctx, cancel := context.WithTimeout(ctx, memoryPingTimeout)
 	defer cancel()
 	if err := mem.Ping(pctx); err != nil {
@@ -80,27 +111,20 @@ func serveCmd(out io.Writer) *cobra.Command {
 }
 
 func serve(ctx context.Context, out io.Writer, sf *storeFlags, mf *memoryFlags, addr string, skew time.Duration) (err error) {
-	st, err := sf.open()
+	b, err := openBackends(sf, mf)
 	if err != nil {
 		return err
 	}
-	defer func() { err = errors.Join(err, st.Close()) }()
-	mem, err := mf.open()
-	if err != nil {
-		return err
-	}
-	if mem != nil {
-		defer func() { err = errors.Join(err, mem.Close()) }()
-	}
-	svc, err := service.New(st, serviceOptions(skew, mem)...)
+	defer func() { err = errors.Join(err, b.close()) }()
+	svc, err := service.New(b.st, serviceOptions(skew, b.mem)...)
 	if err != nil {
 		return err
 	}
 
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	slog.SetDefault(log)
-	if mem != nil {
-		reportMemory(ctx, mem, log)
+	if b.mem != nil {
+		reportMemory(ctx, b.mem, log)
 	}
 
 	ln, err := net.Listen("tcp", addr)

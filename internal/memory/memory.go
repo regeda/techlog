@@ -111,7 +111,9 @@ func (m *Memory) Recall(ctx context.Context, query string, f Filter) ([]Hit, err
 	if err := m.ensure(ctx, uint64(len(vec))); err != nil {
 		return nil, err
 	}
-	return m.qdrant.search(ctx, vec, f.System, f.Types, uint64(ClampLimit(f.Limit)))
+	limit := ClampLimit(f.Limit)
+	//nolint:gosec // ClampLimit returns 5 to 100, so the conversion cannot overflow
+	return m.qdrant.search(ctx, vec, f.System, f.Types, uint64(limit))
 }
 
 // Reindex recreates the collection, sized for the model, and indexes every

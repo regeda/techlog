@@ -25,8 +25,8 @@ const qdrantAddr = "localhost:6334"
 
 // fixture is a fresh collection and store for one test.
 type fixture struct {
-	collection string
 	store      *sqlite.Store
+	collection string
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -36,14 +36,22 @@ func newFixture(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = st.Close() })
+	t.Cleanup(func() {
+		if err := st.Close(); err != nil {
+			t.Errorf("close store: %v", err)
+		}
+	})
 	client, err := qdrant.NewClient(&qdrant.Config{Host: "localhost", Port: 6334, SkipCompatibilityCheck: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_ = client.DeleteCollection(ctx, name)
-		_ = client.Close()
+		if err := client.DeleteCollection(ctx, name); err != nil {
+			t.Errorf("drop %s: %v", name, err)
+		}
+		if err := client.Close(); err != nil {
+			t.Errorf("close qdrant: %v", err)
+		}
 	})
 	return &fixture{collection: name, store: st}
 }
@@ -56,7 +64,11 @@ func (f *fixture) memoryFor(t *testing.T) *memory.Memory {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = m.Close() })
+	t.Cleanup(func() {
+		if err := m.Close(); err != nil {
+			t.Errorf("close memory: %v", err)
+		}
+	})
 	return m
 }
 
@@ -206,7 +218,11 @@ func TestReindexRestoresPoints(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = client.Close() }()
+	defer func() {
+		if err := client.Close(); err != nil {
+			t.Errorf("close qdrant: %v", err)
+		}
+	}()
 	if err := client.DeleteCollection(ctx, f.collection); err != nil {
 		t.Fatal(err)
 	}

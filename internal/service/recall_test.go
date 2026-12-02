@@ -16,9 +16,9 @@ type fakeMemory struct {
 	indexErr  error
 	hits      []memory.Hit
 	recallErr error
+	reindexed []event.Event
 	query     string
 	filter    memory.Filter
-	reindexed []event.Event
 }
 
 func (f *fakeMemory) Index(_ context.Context, ev event.Event) error {

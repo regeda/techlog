@@ -3,11 +3,20 @@ package memory
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
 )
+
+// reply writes body as a handler's answer; a failed write fails the test.
+func reply(t *testing.T, w http.ResponseWriter, body string) {
+	t.Helper()
+	if _, err := io.WriteString(w, body); err != nil {
+		t.Errorf("write reply: %v", err)
+	}
+}
 
 func newOllamaTestServer(t *testing.T, h http.HandlerFunc) *OllamaClient {
 	t.Helper()
@@ -18,7 +27,7 @@ func newOllamaTestServer(t *testing.T, h http.HandlerFunc) *OllamaClient {
 
 func TestEmbedReturnsVector(t *testing.T) {
 	c := newOllamaTestServer(t, func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"embeddings":[[0.1,0.2]]}`))
+		reply(t, w, `{"embeddings":[[0.1,0.2]]}`)
 	})
 	got, err := c.Embed(context.Background(), "", "hello")
 	if err != nil {
@@ -43,7 +52,7 @@ func TestEmbedSendsPrefix(t *testing.T) {
 			t.Errorf("model = %q", body.Model)
 		}
 		input = body.Input
-		_, _ = w.Write([]byte(`{"embeddings":[[1]]}`))
+		reply(t, w, `{"embeddings":[[1]]}`)
 	})
 	if _, err := c.Embed(context.Background(), "search_query: ", "hello"); err != nil {
 		t.Fatal(err)
@@ -64,7 +73,7 @@ func TestEmbedNon200IsError(t *testing.T) {
 
 func TestEmbedEmptyListIsError(t *testing.T) {
 	c := newOllamaTestServer(t, func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"embeddings":[]}`))
+		reply(t, w, `{"embeddings":[]}`)
 	})
 	if _, err := c.Embed(context.Background(), "", "hello"); err == nil {
 		t.Fatal("want error on empty embeddings")
@@ -91,7 +100,7 @@ func TestPingHitsVersionEndpoint(t *testing.T) {
 			http.NotFound(w, r)
 			return
 		}
-		_, _ = w.Write([]byte(`{"version":"0.5.0"}`))
+		reply(t, w, `{"version":"0.5.0"}`)
 	})
 	if err := c.Ping(context.Background()); err != nil {
 		t.Fatal(err)

@@ -62,16 +62,28 @@ func (s *Service) Reindex(ctx context.Context) (int, error) {
 		return 0, &BadRequestError{Msg: "search by meaning is not configured"}
 	}
 	var count int
-	var readErr error
-	events := func(yield func(event.Event) bool) {
+	var pageErr error
+	if err := s.memory.Reindex(ctx, s.eachEvent(ctx, &count, &pageErr)); err != nil {
+		return 0, err
+	}
+	if pageErr != nil {
+		return 0, pageErr
+	}
+	return count, nil
+}
+
+// eachEvent returns a sequence of every stored event, oldest first, read a page at
+// a time. It counts the events it yields and keeps the first read error in pageErr.
+func (s *Service) eachEvent(ctx context.Context, count *int, pageErr *error) func(yield func(event.Event) bool) {
+	return func(yield func(event.Event) bool) {
 		for offset := 0; ; {
 			page, err := s.store.Search(ctx, store.Filter{Limit: reindexPage, Offset: offset, Ascending: true})
 			if err != nil {
-				readErr = err
+				*pageErr = err
 				return
 			}
 			for _, ev := range page {
-				count++
+				*count++
 				if !yield(ev) {
 					return
 				}
@@ -82,11 +94,4 @@ func (s *Service) Reindex(ctx context.Context) (int, error) {
 			offset += len(page)
 		}
 	}
-	if err := s.memory.Reindex(ctx, events); err != nil {
-		return 0, err
-	}
-	if readErr != nil {
-		return 0, readErr
-	}
-	return count, nil
 }

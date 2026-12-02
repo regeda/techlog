@@ -17,14 +17,18 @@ func newTestMemory(t *testing.T) (*Memory, *atomic.Int32) {
 	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		calls.Add(1)
-		_, _ = w.Write([]byte(`{"embeddings":[[1,0]]}`))
+		reply(t, w, `{"embeddings":[[1,0]]}`)
 	}))
 	t.Cleanup(srv.Close)
 	m, err := New(Config{QdrantAddr: "localhost:6334", OllamaURL: srv.URL})
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = m.Close() })
+	t.Cleanup(func() {
+		if err := m.Close(); err != nil {
+			t.Errorf("close memory: %v", err)
+		}
+	})
 	return m, &calls
 }
 

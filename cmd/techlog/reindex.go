@@ -19,18 +19,13 @@ func reindexCmd(out io.Writer) *cobra.Command {
 		if mf.qdrant == "" {
 			return errors.New("reindex needs --qdrant, the Qdrant gRPC address, for example localhost:6334")
 		}
-		st, err := sf.open()
+		b, err := openBackends(sf, mf)
 		if err != nil {
 			return err
 		}
-		defer func() { err = errors.Join(err, st.Close()) }()
-		mem, err := mf.open()
-		if err != nil {
-			return err
-		}
-		defer func() { err = errors.Join(err, mem.Close()) }()
+		defer func() { err = errors.Join(err, b.close()) }()
 
-		svc, err := service.New(st, serviceOptions(service.DefaultClockSkew, mem)...)
+		svc, err := service.New(b.st, serviceOptions(service.DefaultClockSkew, b.mem)...)
 		if err != nil {
 			return err
 		}
