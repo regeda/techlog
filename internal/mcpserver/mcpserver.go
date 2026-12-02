@@ -1,5 +1,5 @@
 // Package mcpserver exposes Techlog to MCP clients (such as Claude) as five
-// tools over the streamable HTTP transport.
+// tools over the streamable HTTP transport, six when search by meaning is on.
 package mcpserver
 
 import (
@@ -43,7 +43,42 @@ func New(svc *service.Service) *mcp.Server {
 		Name:        "techlog_link_events",
 		Description: "Link two existing events. basis is confirmed or hypothesis; it is required for caused_by and defaults to confirmed for other relations.",
 	}, t.linkEvents)
+	if svc.HasMemory() {
+		mcp.AddTool(s, &mcp.Tool{
+			Name:        "techlog_recall_events",
+			Description: "Find events by meaning, so a query worded differently from the event still finds it. Returns the nearest events with a score; always returns the nearest, even when none is related.",
+		}, t.recallEvents)
+	}
 	return s
+}
+
+type recallIn struct {
+	Query  string   `json:"query" jsonschema:"what to look for, in any words; matched by meaning"`
+	System string   `json:"system,omitempty" jsonschema:"only events about this system"`
+	Types  []string `json:"types,omitempty" jsonschema:"only these event types, for example problem.reported"`
+	Limit  int      `json:"limit,omitempty" jsonschema:"1 to 100, default 5"`
+}
+
+type recallOut struct {
+	Events []service.Recalled `json:"events"`
+	Count  int                `json:"count"`
+}
+
+func (t *tools) recallEvents(ctx context.Context, _ *mcp.CallToolRequest, in recallIn) (*mcp.CallToolResult, recallOut, error) {
+	events, err := t.svc.Recall(ctx, in.Query, in.System, in.Types, in.Limit)
+	if err != nil {
+		return errorResult(err), recallOut{}, nil
+	}
+	return textResult(formatRecalled(events)), recallOut{Events: events, Count: len(events)}, nil
+}
+
+// formatRecalled writes one line per event: its score, then the event line.
+func formatRecalled(events []service.Recalled) string {
+	lines := make([]string, len(events))
+	for i, e := range events {
+		lines[i] = fmt.Sprintf("%.3f  %s", e.Score, formatLine(e.Event))
+	}
+	return strings.Join(lines, "\n")
 }
 
 // Handler serves the MCP server over streamable HTTP. Mount it at "/mcp".
