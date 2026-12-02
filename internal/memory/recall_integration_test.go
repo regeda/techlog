@@ -106,8 +106,10 @@ func TestRecordIsFoundByIdenticalQuery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) == 0 || got[0].ID != ev.ID || got[0].Score <= 0.9 {
-		t.Fatalf("recalled %v, want %s first with score above 0.9", got, ev.ID)
+	// Documents and queries carry different task prefixes, so an identical text
+	// scores below 1.0 (0.89 with nomic-embed-text). Assert rank, and a floor.
+	if len(got) == 0 || got[0].ID != ev.ID || got[0].Score <= 0.85 {
+		t.Fatalf("recalled %v, want %s first with score above 0.85", got, ev.ID)
 	}
 }
 
