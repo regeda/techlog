@@ -20,8 +20,12 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      - name: Start Qdrant and Ollama
+        run: docker compose up -d --wait qdrant ollama
+      - name: Pull the embedding model
+        run: make memory-pull
       - name: Test
-        run: make test
+        run: make test-integration
       - name: Check install.sh
         run: |
           shellcheck install.sh scripts/install_test.sh

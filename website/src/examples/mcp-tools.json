@@ -140,5 +140,40 @@
       ],
       "type": "object"
     }
+  },
+  {
+    "name": "techlog_recall_events",
+    "description": "Find events by meaning, so a query worded differently from the event still finds it. Returns the nearest events with a score; always returns the nearest, even when none is related.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "description": "1 to 100, default 5",
+          "type": "integer"
+        },
+        "query": {
+          "description": "what to look for, in any words; matched by meaning",
+          "type": "string"
+        },
+        "system": {
+          "description": "only events about this system",
+          "type": "string"
+        },
+        "types": {
+          "description": "only these event types, for example problem.reported",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    }
   }
 ]

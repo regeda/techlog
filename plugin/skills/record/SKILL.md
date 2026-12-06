@@ -9,13 +9,13 @@ Techlog is an append-only log of engineering events. Each event says what happen
 
 ## Connect
 
-Use only the Techlog MCP tools: `techlog_search_events`, `techlog_get_system_history`, `techlog_get_event`, `techlog_record_event`, `techlog_link_events`. Assume a Techlog server is running and reachable through them. Do not reach it any other way, and never record events anywhere else.
+Use only the Techlog MCP tools: `techlog_recall_events`, `techlog_search_events`, `techlog_get_system_history`, `techlog_get_event`, `techlog_record_event`, `techlog_link_events`. Assume a Techlog server is running and reachable through them. Do not reach it any other way, and never record events anywhere else.
 
 If the tools are not available, or a call fails with a connection error, the MCP connection is not configured. Stop, point the user to `/techlog:welcome how to connect techlog mcp`, say plainly that you cannot record until it works, and wait. Do not try to start, stop or repair the server yourself.
 
 ## Before you record
 
-1. Search for what already exists: `techlog_search_events` (free text, `system`, `types`, `since`) or `techlog_get_system_history` (latest events of one system).
+1. Search for what already exists: `techlog_recall_events` first, for earlier events worded differently; `techlog_search_events` (keyword; `system`, `types`, `since`) if recall is missing or fails, and say which you used. `techlog_get_system_history` gives one system's latest events.
 2. Pick the earlier events this one follows from. Their ids (`evt_...`) go in `links`. A link points backward in time, from the new event to the earlier one.
 3. Reuse the system name that history already uses (`promo-api`, not `Promo API`).
 
@@ -103,7 +103,7 @@ If the result has `isError: true` or `Already recorded`, read `${CLAUDE_PLUGIN_R
 ## Rules
 
 - One event per fact. A change that shipped and a test that passed are two events.
-- Events are immutable. To correct one, record a new event; optionally add a link to it with `techlog_link_events`. A wrong event cannot be removed, so check every fact before you record it.
+- Events are immutable: record a correction as a new event, and check every fact before you record it.
 - Read before you write: an event that duplicates one already in the history is noise.
 
 ## With superpowers
