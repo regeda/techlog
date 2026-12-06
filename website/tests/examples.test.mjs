@@ -136,11 +136,11 @@ test('policy example separates evaluation from enforcement', () => {
   assert.equal(p.trigger.system, 'promo-api');
 });
 
-test('mcp tools: the five implemented tools with object input schemas', () => {
+test('mcp tools: the six implemented tools, recall last, with object input schemas', () => {
   const tools = load('mcp-tools.json');
   assert.deepEqual(tools.map((t) => t.name), [
     'techlog_search_events', 'techlog_get_system_history', 'techlog_get_event',
-    'techlog_record_event', 'techlog_link_events',
+    'techlog_record_event', 'techlog_link_events', 'techlog_recall_events',
   ]);
   for (const t of tools) {
     assert.equal(t.inputSchema.type, 'object');

@@ -10,9 +10,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"time"
 
 	"github.com/regeda/techlog/internal/event"
+	"github.com/regeda/techlog/internal/memory"
 	"github.com/regeda/techlog/internal/store"
 )
 
@@ -32,10 +34,28 @@ type Service struct {
 	entropy   io.Reader
 	validator *event.Validator
 	now       func() time.Time
+	memory    Memory // nil when search by meaning is off
 	skew      time.Duration
 }
 
+// memoryTimeout bounds the embedding and upsert that follow a record.
+const memoryTimeout = 5 * time.Second
+
+// Memory finds events by meaning. The memory package implements it.
+type Memory interface {
+	Index(ctx context.Context, ev event.Event) error
+	Recall(ctx context.Context, query string, f memory.Filter) ([]memory.Hit, error)
+	Reindex(ctx context.Context, events func(yield func(event.Event) bool)) error
+}
+
 type Option func(*Service)
+
+// WithMemory turns on search by meaning. Recording indexes each new event after
+// it is stored; a failure there is logged, never returned.
+func WithMemory(m Memory) Option { return func(s *Service) { s.memory = m } }
+
+// HasMemory reports whether search by meaning is on.
+func (s *Service) HasMemory() bool { return s.memory != nil }
 
 // WithClock replaces time.Now, for tests.
 func WithClock(now func() time.Time) Option { return func(s *Service) { s.now = now } }
@@ -82,25 +102,50 @@ func (s *Service) Record(ctx context.Context, doc map[string]any, method string)
 	if err != nil {
 		return event.Event{}, err
 	}
+	if err := s.insert(ctx, &ev); err != nil {
+		return event.Event{}, err
+	}
+	stored, err := s.store.Get(ctx, ev.ID)
+	if err != nil {
+		return event.Event{}, err
+	}
+	s.indexMemory(ctx, stored)
+	return stored, nil
+}
+
+// indexMemory adds ev to the memory when it is on. The record has already
+// succeeded, so a failure is only logged.
+func (s *Service) indexMemory(ctx context.Context, ev event.Event) {
+	if s.memory == nil {
+		return
+	}
+	ictx, cancel := context.WithTimeout(ctx, memoryTimeout)
+	defer cancel()
+	if err := s.memory.Index(ictx, ev); err != nil {
+		slog.Warn("memory index", "event", ev.ID, "error", err)
+	}
+}
+
+// insert stores ev. When the id is taken it picks a fresh one, and a repeated
+// idempotency key becomes a *DuplicateError.
+func (s *Service) insert(ctx context.Context, ev *event.Event) error {
+	var err error
 	for attempt := 0; ; attempt++ {
-		err = s.store.Insert(ctx, ev)
+		err = s.store.Insert(ctx, *ev)
 		if !errors.Is(err, store.ErrConflict) || attempt == maxIDAttempts-1 {
 			break
 		}
 		newID, idErr := event.NewID(s.now(), s.entropy)
 		if idErr != nil {
-			return event.Event{}, idErr
+			return idErr
 		}
 		ev.ID = newID
 	}
 	var dup *store.DuplicateError
 	if errors.As(err, &dup) {
-		return event.Event{}, &DuplicateError{Key: ev.IdempotencyKey, ActorID: ev.Actor.ID, ExistingID: dup.ExistingID}
+		return &DuplicateError{Key: ev.IdempotencyKey, ActorID: ev.Actor.ID, ExistingID: dup.ExistingID}
 	}
-	if err != nil {
-		return event.Event{}, err
-	}
-	return s.store.Get(ctx, ev.ID)
+	return err
 }
 
 // applyDefaults fills what the caller may omit. It never invents a basis for a

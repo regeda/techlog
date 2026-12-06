@@ -1,6 +1,6 @@
 ---
 title: MCP Integration
-description: How AI agents read and write Techlog events over the Model Context Protocol: the five implemented tools, how to connect, examples, and what is still proposed.
+description: How AI agents read and write Techlog events over the Model Context Protocol: the implemented tools, how to connect, examples, and what is still proposed.
 layout: docs
 section: Integrate
 order: 1
@@ -8,7 +8,7 @@ nav: MCP integration
 ---
 <h1>MCP Integration</h1>
 <div class="page-meta"><span class="badge badge-exists">Implemented · basic</span><span class="badge badge-proposed">Draft 0.1</span></div>
-<div class="callout callout-note"><p><strong>Runs today.</strong> The Go server in this repository serves five MCP tools over streamable HTTP at <code>/mcp</code>. It implements no authentication and no signatures, so keep it on localhost or a trusted network.</p></div>
+<div class="callout callout-note"><p><strong>Runs today.</strong> The Go server in this repository serves five MCP tools over streamable HTTP at <code>/mcp</code>, and a sixth, <code>techlog_recall_events</code>, when it runs with <code>--qdrant</code>. It implements no authentication and no signatures, so keep it on localhost or a trusted network.</p></div>
 
 <h2 id="mcp-and-techlog">MCP and Techlog</h2>
 <p>The Model Context Protocol (MCP) is how an agent talks to a tool. Techlog defines what the events mean and how the lifecycle fits together. An agent that already speaks MCP needs no custom client code to read history or record progress.</p>
@@ -28,9 +28,10 @@ nav: MCP integration
     <tr><td><code>techlog_get_event</code></td><td>Fetch one event by id, with the links that leave it and the links that point at it.</td></tr>
     <tr><td><code>techlog_record_event</code></td><td>Record a structured event. The server assigns the id and validates the event against the JSON Schema.</td></tr>
     <tr><td><code>techlog_link_events</code></td><td>Link two existing events. A <code>caused_by</code> link must state confirmed or hypothesis; other links default to confirmed.</td></tr>
+    <tr><td><code>techlog_recall_events</code></td><td>Find events by meaning, so a query worded differently still finds them. Returns the nearest events with a score. Registered only when the server runs with <code>--qdrant</code>.</td></tr>
   </tbody>
 </table></div>
-<p>These definitions are the server's own <code>tools/list</code> output, trimmed to the name, description, and input schema.</p>
+<p>These definitions are the server's own <code>tools/list</code> output, trimmed to the name, description, and input schema. The recall tool is listed from a server started with <code>--qdrant</code>.</p>
 {{code json mcp-tools.json}}
 
 <h2 id="record-event">Example: record an event</h2>

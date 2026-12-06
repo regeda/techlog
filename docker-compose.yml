@@ -1,0 +1,26 @@
+# Services for search by meaning: Qdrant holds the event vectors and Ollama
+# computes them. Techlog itself runs outside Compose.
+services:
+  qdrant:
+    image: qdrant/qdrant
+    ports:
+      - "6334:6334" # gRPC, used by techlog --qdrant localhost:6334
+    volumes:
+      - qdrant_storage:/qdrant/storage
+
+  ollama:
+    image: ollama/ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
+
+volumes:
+  qdrant_storage:
+  ollama_models:

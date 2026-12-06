@@ -19,7 +19,7 @@ d. **Techlog connection.** Call `techlog_search_events` with `{"limit": 1}`. If 
 
 ## 2. Find the problem
 
-If the user gave an event id, read it with `techlog_get_event` and check that it is a `problem.reported`. Otherwise search with `techlog_search_events`, `types` `["problem.reported"]`, and the `system` if the user named one. Show the candidates (id, system, time, summary) and let the user pick one.
+If the user gave an event id, read it with `techlog_get_event` and check that it is a `problem.reported`. Otherwise search with `techlog_recall_events` when the user describes the problem in words, and `techlog_search_events` as the fallback; both with `types` `["problem.reported"]`, and the `system` if the user named one. Show the candidates (id, system, time, summary) and let the user pick one.
 
 If no problem exists, offer to run `/techlog:problem` first and stop until the user answers.
 

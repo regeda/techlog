@@ -39,7 +39,7 @@ Show the draft as a short list and ask whether to record it. Record nothing unti
 
 ## 4. Check for a duplicate
 
-Call `techlog_search_events` with the `system`, `types` `["problem.reported"]` and a few words from the summary. If an event that says the same already exists, show its id and summary and ask whether to stop or record anyway.
+Call `techlog_recall_events` with the summary, and `system` and `types` `["problem.reported"]`. If it is missing or fails, call `techlog_search_events` with the same filters and a few words from the summary. If an event that says the same already exists, show its id and summary and ask whether to stop or record anyway.
 
 ## 5. Record
 

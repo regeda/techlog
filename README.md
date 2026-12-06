@@ -15,7 +15,24 @@ go run ./cmd/techlog serve    # http://localhost:8080
 - API: `/api/v1`. For example `curl 'localhost:8080/api/v1/events?q=canary'`.
 - MCP: `/mcp` (streamable HTTP).
 
-Data lives in `share/techlog.db` (git-ignored). Events require an `idempotency_key`, unique per actor. When upgrading from a version without it, or from one that still had the event `status` field, delete the old database first (`make flush`): the schema changed in place and there is no migration, and the old `status NOT NULL` column rejects every insert. Flags: `--addr` (default `localhost:8080`; use `:8080` to listen on all interfaces), `--db`, `--store` (only `sqlite` so far). There is no authentication and nothing is signed, so keep it on localhost or a trusted network.
+Data lives in `share/techlog.db` (git-ignored). Events require an `idempotency_key`, unique per actor. When upgrading from a version without it, or from one that still had the event `status` field, delete the old database first (`make flush`): the schema changed in place and there is no migration, and the old `status NOT NULL` column rejects every insert. Flags: `--addr` (default `localhost:8080`; use `:8080` to listen on all interfaces), `--db`, `--store` (only `sqlite` so far), and the search-by-meaning flags below. There is no authentication and nothing is signed, so keep it on localhost or a trusted network.
+
+## Search by meaning (optional)
+
+`techlog_recall_events` finds events by meaning, so a query worded differently from the event still finds it. Each event's summary is embedded with Ollama and stored in Qdrant. SQLite stays the source of truth, and keyword search (`techlog_search_events`) is unchanged.
+
+The memory is off unless the server starts with `--qdrant`:
+
+```bash
+make memory-up                                        # Qdrant and Ollama in Docker
+make memory-pull                                      # the embedding model, once
+go run ./cmd/techlog serve --qdrant localhost:6334
+```
+
+- New events are indexed as they are recorded. Events recorded before the memory was on, or while Qdrant or Ollama was down, are missing from it. Run `go run ./cmd/techlog reindex --qdrant localhost:6334` to rebuild the index from every event. Reindex also repairs a change of embedding model.
+- A record never fails because of the memory. If Ollama or Qdrant is unreachable, the event is still stored and the failure is logged.
+- Other flags: `--qdrant-collection` (default `techlog_events`), `--ollama` (default `http://localhost:11434`), `--embed-model` (default `nomic-embed-text`).
+- `make memory-down` stops the containers and keeps their data.
 
 ## Use it from Claude
 
@@ -23,7 +40,7 @@ Data lives in `share/techlog.db` (git-ignored). Events require an `idempotency_k
 claude mcp add --transport http techlog http://localhost:8080/mcp
 ```
 
-That connects the tools: `techlog_search_events`, `techlog_get_system_history`, `techlog_get_event`, `techlog_record_event`, `techlog_link_events`.
+That connects the tools: `techlog_search_events`, `techlog_get_system_history`, `techlog_get_event`, `techlog_record_event`, `techlog_link_events`. When the server runs with `--qdrant`, `techlog_recall_events` joins them.
 
 Then install the plugin, which adds the `/techlog:problem`, `/techlog:proposal` and `/techlog:welcome` skills and the `techlog:record` skill that teaches Claude when to record an event, which type to use, and how to link it to earlier events:
 
@@ -52,13 +69,15 @@ Events are validated against the draft 0.1 JSON Schema in `internal/event/schema
 ## Layout
 
 ```
-cmd/techlog/          the binary: serve, seed
+cmd/techlog/          the binary: serve, seed, reindex
 internal/event/       event types, ids, JSON Schema validation
 internal/store/       the Store interface and a contract test suite
 internal/store/sqlite/  the SQLite backend (pure Go, no cgo)
+internal/memory/      search by meaning: Ollama embeddings in Qdrant
 internal/service/     use cases; the API, MCP and UI call only this
 internal/api/ mcpserver/ ui/   the three front doors
 plugin/                 the Claude plugin: skills, config, help pages
+docker-compose.yml      Qdrant and Ollama for search by meaning
 .claude-plugin/         the marketplace file that lists the plugin
 ```
 
@@ -95,6 +114,13 @@ make            # list the tasks
 make run        # build and serve; pass flags with ARGS="--addr :9090"
 make tools      # once: install golangci-lint (into bin/, version pinned in the Makefile)
 make check      # lint and test; run before committing
+```
+
+The integration tests need Qdrant and Ollama running, so they are separate from `make test`:
+
+```bash
+make memory-up && make memory-pull
+make test-integration
 ```
 
 `make flush` deletes the database after asking (`FORCE=1` skips the prompt, `DB=path` picks the file); `make reset` flushes and reloads the example story. Also `make build`, `make seed`, `make test`, `make lint`, `make fmt`. Lint rules are in `.golangci.yml`.
