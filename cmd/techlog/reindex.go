@@ -34,10 +34,12 @@ func reindexCmd(out io.Writer) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		progress := func(n int, ev event.Event) {
+		progress := func(n int, ev event.Event) error {
 			if *verbose || n%reindexProgressEvery == 0 {
-				fmt.Fprintf(cmd.ErrOrStderr(), "reindex: %d events, indexing %s %s\n", n, ev.Type, ev.ID)
+				_, err := fmt.Fprintf(cmd.ErrOrStderr(), "reindex: %d events, indexing %s %s\n", n, ev.Type, ev.ID)
+				return err
 			}
+			return nil
 		}
 		n, err := svc.Reindex(cmd.Context(), progress)
 		if err != nil {

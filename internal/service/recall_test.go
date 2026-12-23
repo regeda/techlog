@@ -212,7 +212,7 @@ func TestReindexReportsProgress(t *testing.T) {
 	record(t, svc, problemDoc("k2"))
 
 	var seen []int
-	if _, err := svc.Reindex(ctx, func(n int, _ event.Event) { seen = append(seen, n) }); err != nil {
+	if _, err := svc.Reindex(ctx, func(n int, _ event.Event) error { seen = append(seen, n); return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if len(seen) != 2 || seen[0] != 1 || seen[1] != 2 {
