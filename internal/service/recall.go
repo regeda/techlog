@@ -56,14 +56,15 @@ func (s *Service) Recall(ctx context.Context, query, system string, types []stri
 }
 
 // Reindex rebuilds the memory from every event in the store and returns how
-// many events it indexed.
-func (s *Service) Reindex(ctx context.Context) (int, error) {
+// many events it indexed. progress, when not nil, is called with the running
+// count and each event just before it is indexed.
+func (s *Service) Reindex(ctx context.Context, progress func(n int, ev event.Event)) (int, error) {
 	if s.memory == nil {
 		return 0, &BadRequestError{Msg: "search by meaning is not configured"}
 	}
 	var count int
 	var pageErr error
-	if err := s.memory.Reindex(ctx, s.eachEvent(ctx, &count, &pageErr)); err != nil {
+	if err := s.memory.Reindex(ctx, s.eachEvent(ctx, &count, &pageErr, progress)); err != nil {
 		return 0, err
 	}
 	if pageErr != nil {
@@ -73,8 +74,9 @@ func (s *Service) Reindex(ctx context.Context) (int, error) {
 }
 
 // eachEvent returns a sequence of every stored event, oldest first, read a page at
-// a time. It counts the events it yields and keeps the first read error in pageErr.
-func (s *Service) eachEvent(ctx context.Context, count *int, pageErr *error) func(yield func(event.Event) bool) {
+// a time. It counts the events it yields, reports each to progress, and keeps the
+// first read error in pageErr.
+func (s *Service) eachEvent(ctx context.Context, count *int, pageErr *error, progress func(int, event.Event)) func(yield func(event.Event) bool) {
 	return func(yield func(event.Event) bool) {
 		for offset := 0; ; {
 			page, err := s.store.Search(ctx, store.Filter{Limit: reindexPage, Offset: offset, Ascending: true})
@@ -84,6 +86,9 @@ func (s *Service) eachEvent(ctx context.Context, count *int, pageErr *error) fun
 			}
 			for _, ev := range page {
 				*count++
+				if progress != nil {
+					progress(*count, ev)
+				}
 				if !yield(ev) {
 					return
 				}

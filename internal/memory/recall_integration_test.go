@@ -229,7 +229,7 @@ func TestReindexRestoresPoints(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	n, err := svc.Reindex(ctx)
+	n, err := svc.Reindex(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,10 +251,10 @@ func TestReindexTwiceKeepsCount(t *testing.T) {
 	for i := range 3 {
 		f.record(t, svc, fmt.Sprintf("t-%d", i), "techlog", "problem.reported", fmt.Sprintf("login is slow case %d", i))
 	}
-	if _, err := svc.Reindex(ctx); err != nil {
+	if _, err := svc.Reindex(ctx, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Reindex(ctx); err != nil {
+	if _, err := svc.Reindex(ctx, nil); err != nil {
 		t.Fatal(err)
 	}
 	got, err := svc.Recall(ctx, "login is slow", "", nil, 10)
