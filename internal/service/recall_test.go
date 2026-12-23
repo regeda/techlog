@@ -196,12 +196,27 @@ func TestReindexCountsEvents(t *testing.T) {
 	record(t, svc, problemDoc("k2"))
 	record(t, svc, problemDoc("k3"))
 
-	n, err := svc.Reindex(ctx)
+	n, err := svc.Reindex(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if n != 3 || len(m.reindexed) != 3 {
 		t.Fatalf("Reindex = %d, memory got %d; want 3 and 3", n, len(m.reindexed))
+	}
+}
+
+func TestReindexReportsProgress(t *testing.T) {
+	m := &fakeMemory{}
+	svc, _ := newMemoryService(t, m)
+	record(t, svc, problemDoc("k1"))
+	record(t, svc, problemDoc("k2"))
+
+	var seen []int
+	if _, err := svc.Reindex(ctx, func(n int, _ event.Event) error { seen = append(seen, n); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if len(seen) != 2 || seen[0] != 1 || seen[1] != 2 {
+		t.Fatalf("progress counts = %v, want [1 2]", seen)
 	}
 }
 

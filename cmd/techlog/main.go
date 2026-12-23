@@ -16,11 +16,11 @@ import (
 const usage = `Usage:
   techlog serve   [--addr localhost:8080] [--db share/techlog.db] [--store sqlite] [--qdrant localhost:6334]
   techlog seed    [--db share/techlog.db] [--store sqlite]
-  techlog reindex [--db share/techlog.db] [--store sqlite] --qdrant localhost:6334
+  techlog reindex [--db share/techlog.db] [--store sqlite] --qdrant localhost:6334 [-v]
 
   serve    start the web UI (/), the HTTP API (/api/v1) and MCP (/mcp) on one port
   seed     load the Spring Spin example story (safe to run more than once)
-  reindex  rebuild search by meaning from every event (needs --qdrant)
+  reindex  rebuild search by meaning from every event (needs --qdrant; -v prints every event)
 `
 
 func main() {
